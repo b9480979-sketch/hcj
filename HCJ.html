@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>HCJ</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin:0; width:100%; height:100%; background:#fff; color:#111; font-family:Arial,"Noto Sans Thai",sans-serif; }
+  body { overflow:hidden; }
+  #app { height:100dvh; display:flex; flex-direction:column; background:#fff; }
+  header { min-height:54px; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 12px; border-bottom:1px solid #eee; background:#fff; z-index:2; }
+  .brand { font-size:21px; font-weight:800; letter-spacing:.5px; }
+  .actions { display:flex; align-items:center; gap:7px; }
+  button { font:inherit; border:1px solid #ddd; background:#fff; color:#111; padding:8px 13px; border-radius:7px; cursor:pointer; }
+  button:active { background:#f2f2f2; }
+  #run { background:#111; color:#fff; border-color:#111; font-weight:700; }
+  .tabs { height:43px; display:flex; flex-shrink:0; border-bottom:1px solid #eee; background:#fff; }
+  .tab { flex:1; border:0; border-radius:0; border-bottom:2px solid transparent; color:#666; }
+  .tab.active { color:#111; border-bottom-color:#111; font-weight:700; }
+  #editorScreen, #resultScreen { min-height:0; flex:1; display:flex; flex-direction:column; position:relative; background:#fff; }
+  #editor { flex:1; width:100%; min-height:0; resize:none; border:0; outline:0; padding:14px; margin:0; background:#fff; color:#111; font:15px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace; tab-size:2; white-space:pre; overflow:auto; }
+  #editor::placeholder { color:#bbb; }
+  #resultScreen { display:none; }
+  #preview { flex:1; width:100%; height:100%; border:0; background:#fff; }
+  #back { position:absolute; top:10px; left:10px; z-index:3; box-shadow:0 2px 10px #0002; }
+  #readPanel { display:none; padding:16px; border-bottom:1px solid #eee; background:#fff; max-height:55%; overflow:auto; line-height:1.65; }
+  #readPanel p { margin:8px 0; }
+  #readPanel a { color:#111; }
+  #intro { position:fixed; inset:0; z-index:10; display:flex; align-items:center; justify-content:center; background:#fff; color:#777; text-align:center; padding:24px; cursor:pointer; }
+  #intro span { font-size:15px; }
+  @media (max-width:480px) {
+    header { min-height:50px; padding:7px 9px; }
+    .brand { font-size:19px; }
+    button { padding:8px 10px; }
+    #editor { padding:12px; font-size:14px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">HCJ</div>
+    <div class="actions">
+      <button id="readBtn" type="button">อ่าน</button>
+      <button id="run" type="button">รัน</button>
+    </div>
+  </header>
+
+  <section id="readPanel" aria-live="polite">
+    <p><strong>เว็บไซต์ HCJ</strong> เป็นเว็บไซต์สำหรับเขียนโค้ดและรัน โดยเว็บไซต์ HCJ รองรับภาษา HTML CSS JS เท่านั้น HCJ เป็นเว็บไซต์ใช้งานง่าย ไม่ยุ่งยาก ไม่ซับซ้อน</p>
+    <p>เพียงแค่แตะหน้าจอสีขาว เพื่อเริ่ม</p>
+    <p><strong>HCJ สร้างโดย:</strong> bamboo Sanchez</p>
+    <p><strong>ช่องทาง bamboo Sanchez:</strong> <a href="https://x.com/bambooSanchez" target="_blank" rel="noopener">ที่นี่ (ทางการ)</a></p>
+    <p>แอป X : <a href="https://x.com/bambooSanchez" target="_blank" rel="noopener">https://x.com/bambooSanchez</a></p>
+    <p>แอป YouTube : <a href="https://www.youtube.com/@bambooSanchez" target="_blank" rel="noopener">https://www.youtube.com/@bambooSanchez</a></p>
+  </section>
+
+  <nav class="tabs" aria-label="ภาษา">
+    <button class="tab active" data-lang="html" type="button">HTML</button>
+    <button class="tab" data-lang="css" type="button">CSS</button>
+    <button class="tab" data-lang="js" type="button">JS</button>
+  </nav>
+
+  <main id="editorScreen">
+    <textarea id="editor" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="ช่องเขียนโค้ด"></textarea>
+  </main>
+
+  <main id="resultScreen">
+    <button id="back" type="button">ย้อนกลับ</button>
+    <iframe id="preview" title="ผลลัพธ์" sandbox="allow-scripts allow-forms allow-modals"></iframe>
+  </main>
+</div>
+
+<div id="intro"><span>แตะหน้าจอสีขาวเพื่อเริ่ม</span></div>
+
+<script>
+(() => {
+  const editor = document.getElementById('editor');
+  const tabs = [...document.querySelectorAll('.tab')];
+  const STORAGE_KEY = 'hcj_project_v1';
+  const code = { html:'', css:'', js:'' };
+  let current = 'html';
+
+  // Restore the last saved code when HCJ is opened again.
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed && typeof parsed === 'object') {
+        code.html = typeof parsed.html === 'string' ? parsed.html : '';
+        code.css = typeof parsed.css === 'string' ? parsed.css : '';
+        code.js = typeof parsed.js === 'string' ? parsed.js : '';
+      }
+    }
+  } catch (error) {
+    console.warn('HCJ could not restore saved code:', error);
+  }
+
+  function persistCode() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(code));
+    } catch (error) {
+      console.warn('HCJ could not save code:', error);
+    }
+  }
+
+  function saveCurrent() {
+    code[current] = editor.value;
+    persistCode();
+  }
+  editor.value = code.html;
+
+  function selectLanguage(lang) {
+    saveCurrent();
+    current = lang;
+    editor.value = code[lang];
+    tabs.forEach(tab => tab.classList.toggle('active', tab.dataset.lang === lang));
+    editor.focus();
+  }
+  tabs.forEach(tab => tab.addEventListener('click', () => selectLanguage(tab.dataset.lang)));
+  editor.addEventListener('input', () => { code[current] = editor.value; persistCode(); });
+
+  document.getElementById('readBtn').addEventListener('click', () => {
+    const panel = document.getElementById('readPanel');
+    panel.style.display = panel.style.display === 'block' ? 'none' : 'block';
+  });
+
+  document.getElementById('intro').addEventListener('click', () => {
+    document.getElementById('intro').style.display = 'none';
+    editor.focus();
+  });
+
+  document.getElementById('run').addEventListener('click', () => {
+    saveCurrent();
+    const html = code.html;
+    const css = '<style>' + code.css.replace(/<\/style/gi, '<\\/style') + '</style>';
+    const js = '<script>' + code.js.replace(/<\/script/gi, '<\\/script') + '<\/script>';
+    const doc = /<!doctype|<html[\s>]/i.test(html)
+      ? html.replace(/<\/head>/i, css + '</head>').replace(/<\/body>/i, js + '</body>')
+      : '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + css + '</head><body>' + html + js + '</body></html>';
+    document.getElementById('preview').srcdoc = doc;
+    document.getElementById('editorScreen').style.display = 'none';
+    document.getElementById('resultScreen').style.display = 'flex';
+    document.querySelector('.tabs').style.display = 'none';
+    document.getElementById('readPanel').style.display = 'none';
+  });
+
+  document.getElementById('back').addEventListener('click', () => {
+    document.getElementById('resultScreen').style.display = 'none';
+    document.getElementById('editorScreen').style.display = 'flex';
+    document.querySelector('.tabs').style.display = 'flex';
+    editor.focus();
+  });
+
+  // Support inserting indentation with the Tab key.
+  editor.addEventListener('keydown', event => {
+    if (event.key === 'Tab') {
+      event.preventDefault();
+      const start = editor.selectionStart, end = editor.selectionEnd;
+      editor.setRangeText('  ', start, end, 'end');
+      code[current] = editor.value;
+      persistCode();
+    }
+  });
+})();
+</script>
+</body>
+</html>
